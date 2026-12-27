@@ -318,3 +318,23 @@
 "settings.iconScale" = "アイコンサイズ倍率";
 "settings.iconScale.reset" = "リセット";
 "settings.iconScale.detail" = "ホームとフォルダ内のアイコンサイズを微調整（Metal 高精細描画を維持）";
+
+"mainMenu.about" = "LaunchGlass について";
+"mainMenu.services" = "サービス";
+"mainMenu.hideApp" = "LaunchGlass を隠す";
+"mainMenu.hideOthers" = "ほかを隠す";
+"mainMenu.showAll" = "すべてを表示";
+"mainMenu.file" = "ファイル";
+"mainMenu.closeWindow" = "ウインドウを閉じる";
+"mainMenu.edit" = "編集";
+"mainMenu.undo" = "取り消す";
+"mainMenu.redo" = "やり直す";
+"mainMenu.cut" = "カット";
+"mainMenu.copy" = "コピー";
+"mainMenu.paste" = "ペースト";
+"mainMenu.selectAll" = "すべてを選択";
+"mainMenu.view" = "表示";
+"mainMenu.window" = "ウインドウ";
+"mainMenu.minimize" = "しまう";
+"mainMenu.zoom" = "拡大／縮小";
+"mainMenu.bringAllToFront" = "すべてを手前に移動";

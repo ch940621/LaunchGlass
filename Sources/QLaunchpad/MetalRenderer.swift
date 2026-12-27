@@ -1065,13 +1065,13 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
            store.openedFolderID == nil,
            dragHoverTargetID == folderID {
             let elapsed = now - springLoadSince
-            if elapsed >= 0.25 && !store.isSpringLoadingFolder {
-                store.isSpringLoadingFolder = true
+            if elapsed >= 0.25 {
+                store.setSpringLoadingFolder(true)
             }
             if elapsed >= springLoadFolderDuration {
                 springLoadFolderID = nil
-                store.isSpringLoadingFolder = false
-                store.isOptionLockDragActive = false
+                store.setSpringLoadingFolder(false)
+                store.setOptionLockDragActive(false)
                 let moved = store.moveAppToFolder(appID: draggedID, folderID: folderID)
                 discardCancelledDrag()
                 if moved {
@@ -1079,8 +1079,8 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
                     store.enterFolder(folderID)
                 }
             }
-        } else if store.isSpringLoadingFolder {
-            store.isSpringLoadingFolder = false
+        } else {
+            store.setSpringLoadingFolder(false)
         }
     }
 
@@ -1505,9 +1505,7 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
         startDisplayLink()
 
         let isOptionLock = store.openedFolderID == nil && NSEvent.modifierFlags.contains(.option)
-        if store.isOptionLockDragActive != isOptionLock {
-            store.isOptionLockDragActive = isOptionLock
-        }
+        store.setOptionLockDragActive(isOptionLock)
 
         if store.openedFolderID != nil {
             updateFolderDrag()
@@ -1602,7 +1600,8 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
             lastTextureWindowPage = -1
             cachedResidentTextAtlasItems = nil
         }
-        if isDragCancelledByLayout {
+        if isDragCancelledByLayout,
+           (dragSource != nil || draggedAppID != nil || didDrag || dragReorderTarget != nil) {
             discardCancelledDrag()
         }
         if !store.isPresented, didDrag, draggedAppID != nil {
@@ -4079,7 +4078,6 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
                 let itemID = item.id
                 let hidesIcon = style.hiddenIconID == itemID
                 let app: AppInfo? = if case .app(let value) = item { value } else { nil }
-                let folder: AppFolder? = if case .folder(let value) = item { value } else { nil }
                 let isOpeningAppTarget = !isShowingPresentation
                     && stationaryDismissedAppID != nil
                     && stationaryDismissedAppID == app?.id
@@ -5408,7 +5406,7 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
         guard didDrag, draggedAppID != nil, store.openedFolderID == nil else { return }
         let isOptionLock = event.modifierFlags.contains(.option)
         if store.isOptionLockDragActive != isOptionLock {
-            store.isOptionLockDragActive = isOptionLock
+            store.setOptionLockDragActive(isOptionLock)
             updateIconDragDestination(at: CGPoint(x: dragPoint.x, y: bounds.height - dragPoint.y))
         }
     }
@@ -5438,8 +5436,8 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
         multiReleaseStartedAt = nil
         store.setFreePlacementDragActive(false)
         store.setFolderDragState(isDragging: false)
-        store.isOptionLockDragActive = false
-        store.isSpringLoadingFolder = false
+        store.setOptionLockDragActive(false)
+        store.setSpringLoadingFolder(false)
     }
 
     private func selectionRect(from start: CGPoint, to end: CGPoint) -> CGRect {
@@ -6295,8 +6293,8 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
             pendingAutoLayoutReorderHint = false
             multiDragStartedAt = nil
             store.setFolderDragState(isDragging: false)
-            store.isOptionLockDragActive = false
-            store.isSpringLoadingFolder = false
+            store.setOptionLockDragActive(false)
+            store.setSpringLoadingFolder(false)
             needsDisplay = true
             updateSpaceCursor()
         }

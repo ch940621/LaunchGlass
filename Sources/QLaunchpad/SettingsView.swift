@@ -157,6 +157,12 @@ struct SettingsView: View {
         .frame(minWidth: 620, minHeight: 520)
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.locale, language.locale)
+        .onReceive(NotificationCenter.default.publisher(for: .qlaunchpadSelectSettingsTab)) { note in
+            if let raw = note.userInfo?["tab"] as? String,
+               let tab = SettingsTab(rawValue: raw) {
+                selection = tab
+            }
+        }
     }
 }
 

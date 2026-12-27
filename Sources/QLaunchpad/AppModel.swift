@@ -592,8 +592,8 @@ final class AppStore: ObservableObject {
     @Published private(set) var openedFolderID: String?
     @Published private(set) var isDraggingFolderApp = false
     @Published private(set) var isFolderRemovalTargeted = false
-    @Published var isOptionLockDragActive = false
-    @Published var isSpringLoadingFolder = false
+    @Published private(set) var isOptionLockDragActive = false
+    @Published private(set) var isSpringLoadingFolder = false
     private var appNotes: [String: String]
     lazy var noteEditor = AppNoteEditor(store: self)
     private var appCustomNames: [String: String]
@@ -1446,6 +1446,16 @@ final class AppStore: ObservableObject {
                 || isFolderRemovalTargeted != targeted else { return }
         isDraggingFolderApp = isDragging
         isFolderRemovalTargeted = targeted
+    }
+
+    func setOptionLockDragActive(_ active: Bool) {
+        guard isOptionLockDragActive != active else { return }
+        isOptionLockDragActive = active
+    }
+
+    func setSpringLoadingFolder(_ active: Bool) {
+        guard isSpringLoadingFolder != active else { return }
+        isSpringLoadingFolder = active
     }
 
     func reloadCatalogIfChanged() {
@@ -2961,8 +2971,9 @@ final class AppStore: ObservableObject {
     }
 
     private func cancelActiveDrag() {
-        isDraggingFolderApp = false
-        isFolderRemovalTargeted = false
+        setFolderDragState(isDragging: false)
+        setOptionLockDragActive(false)
+        setSpringLoadingFolder(false)
         dragGeneration += 1
     }
 

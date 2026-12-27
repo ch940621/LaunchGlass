@@ -308,3 +308,23 @@
 "settings.iconScale" = "图标视觉大小";
 "settings.iconScale.reset" = "恢复默认";
 "settings.iconScale.detail" = "按比例微调主屏与文件夹内图标大小（实时 Metal 4× 超采样保持锐利）";
+
+"mainMenu.about" = "关于 LaunchGlass";
+"mainMenu.services" = "服务";
+"mainMenu.hideApp" = "隐藏 LaunchGlass";
+"mainMenu.hideOthers" = "隐藏其他";
+"mainMenu.showAll" = "全部显示";
+"mainMenu.file" = "文件";
+"mainMenu.closeWindow" = "关闭窗口";
+"mainMenu.edit" = "编辑";
+"mainMenu.undo" = "撤销";
+"mainMenu.redo" = "重做";
+"mainMenu.cut" = "剪切";
+"mainMenu.copy" = "拷贝";
+"mainMenu.paste" = "粘贴";
+"mainMenu.selectAll" = "全选";
+"mainMenu.view" = "显示";
+"mainMenu.window" = "窗口";
+"mainMenu.minimize" = "最小化";
+"mainMenu.zoom" = "缩放";
+"mainMenu.bringAllToFront" = "前置全部窗口";

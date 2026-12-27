@@ -44,6 +44,7 @@ extension Notification.Name {
     static let qlaunchpadEscapePressed = Notification.Name("QLaunchpadEscapePressed")
     static let qlaunchpadCreateNewFolder = Notification.Name("QLaunchpadCreateNewFolder")
     static let qlaunchpadDisplayModeChanged = Notification.Name("QLaunchpadDisplayModeChanged")
+    static let qlaunchpadSelectSettingsTab = Notification.Name("QLaunchpadSelectSettingsTab")
 }
 
 @MainActor
@@ -54,6 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var showMenuItem: NSMenuItem?
+    private var mainMenuShowItem: NSMenuItem?
+    private var mainMenuFullscreenItem: NSMenuItem?
+    private var mainMenuFloatingItem: NSMenuItem?
     private var statusMenu: NSMenu?
     private var localHotKeyMonitor: Any?
     /// Above the Dock and all normal apps like native Launchpad, yet below
@@ -91,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchpadBackgroundPreferences.migrateLegacyMode()
+        installMainMenu()
         buildLaunchpadPanel()
         DistributedNotificationCenter.default().addObserver(
             self,
@@ -162,6 +167,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self,
             selector: #selector(hotCornerChanged),
             name: .qlaunchpadHotCornerChanged,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(syncMainMenuDisplayModeState),
+            name: .qlaunchpadDisplayModeChanged,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -640,12 +651,241 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func languageChanged() {
+        installMainMenu()
         if showMenuBarIconPreference {
             removeStatusItem()
             installStatusItem()
         }
         settingsWindow?.title = L10n.tr("settings.window.title")
         updateStatusMenu()
+    }
+
+    private func installMainMenu() {
+        let mainMenu = NSMenu(title: "MainMenu")
+
+        // 1. App Menu (LaunchGlass)
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: "LaunchGlass")
+        let aboutItem = NSMenuItem(
+            title: L10n.tr("mainMenu.about"),
+            action: #selector(openAboutFromMenu),
+            keyEquivalent: ""
+        )
+        aboutItem.target = self
+        appMenu.addItem(aboutItem)
+        appMenu.addItem(.separator())
+
+        let settingsItem = NSMenuItem(
+            title: L10n.tr("menu.settings"),
+            action: #selector(openSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.keyEquivalentModifierMask = [.command]
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+
+        let showItem = NSMenuItem(
+            title: L10n.tr("menu.show"),
+            action: #selector(toggleLaunchpad),
+            keyEquivalent: ""
+        )
+        showItem.target = self
+        mainMenuShowItem = showItem
+        appMenu.addItem(showItem)
+        appMenu.addItem(.separator())
+
+        let servicesItem = NSMenuItem(title: L10n.tr("mainMenu.services"), action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu(title: L10n.tr("mainMenu.services"))
+        servicesItem.submenu = servicesMenu
+        NSApp.servicesMenu = servicesMenu
+        appMenu.addItem(servicesItem)
+        appMenu.addItem(.separator())
+
+        let hideItem = NSMenuItem(
+            title: L10n.tr("mainMenu.hideApp"),
+            action: #selector(NSApplication.hide(_:)),
+            keyEquivalent: "h"
+        )
+        hideItem.keyEquivalentModifierMask = [.command]
+        appMenu.addItem(hideItem)
+
+        let hideOthersItem = NSMenuItem(
+            title: L10n.tr("mainMenu.hideOthers"),
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthersItem)
+
+        appMenu.addItem(
+            withTitle: L10n.tr("mainMenu.showAll"),
+            action: #selector(NSApplication.unhideAllApplications(_:)),
+            keyEquivalent: ""
+        )
+        appMenu.addItem(.separator())
+
+        let quitItem = NSMenuItem(
+            title: L10n.tr("menu.quit"),
+            action: #selector(quitApplication),
+            keyEquivalent: "q"
+        )
+        quitItem.keyEquivalentModifierMask = [.command]
+        quitItem.target = self
+        appMenu.addItem(quitItem)
+
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // 2. File Menu
+        let fileMenuItem = NSMenuItem()
+        let fileMenu = NSMenu(title: L10n.tr("mainMenu.file"))
+        let newFolderItem = NSMenuItem(
+            title: L10n.tr("context.newFolder"),
+            action: #selector(createNewFolderFromMenu),
+            keyEquivalent: "n"
+        )
+        newFolderItem.keyEquivalentModifierMask = [.command]
+        newFolderItem.target = self
+        fileMenu.addItem(newFolderItem)
+
+        let rescanItem = NSMenuItem(
+            title: L10n.tr("sources.rescan"),
+            action: #selector(rescanAppsFromMenu),
+            keyEquivalent: "r"
+        )
+        rescanItem.keyEquivalentModifierMask = [.command]
+        rescanItem.target = self
+        fileMenu.addItem(rescanItem)
+        fileMenu.addItem(.separator())
+
+        let closeWindowItem = NSMenuItem(
+            title: L10n.tr("mainMenu.closeWindow"),
+            action: #selector(NSWindow.performClose(_:)),
+            keyEquivalent: "w"
+        )
+        closeWindowItem.keyEquivalentModifierMask = [.command]
+        fileMenu.addItem(closeWindowItem)
+
+        fileMenuItem.submenu = fileMenu
+        mainMenu.addItem(fileMenuItem)
+
+        // 3. Edit Menu (enables native Cmd+C/V/X/A/Z in search, folder rename & Settings)
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: L10n.tr("mainMenu.edit"))
+        editMenu.addItem(withTitle: L10n.tr("mainMenu.undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = NSMenuItem(title: L10n.tr("mainMenu.redo"), action: Selector(("redo:")), keyEquivalent: "Z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redoItem)
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: L10n.tr("mainMenu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L10n.tr("mainMenu.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L10n.tr("mainMenu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L10n.tr("common.delete"), action: #selector(NSText.delete(_:)), keyEquivalent: "")
+        editMenu.addItem(withTitle: L10n.tr("mainMenu.selectAll"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        // 4. View Menu
+        let viewMenuItem = NSMenuItem()
+        let viewMenu = NSMenu(title: L10n.tr("mainMenu.view"))
+        let fullscreenItem = NSMenuItem(
+            title: L10n.tr("displayMode.fullscreen.title"),
+            action: #selector(selectFullscreenModeFromMenu),
+            keyEquivalent: ""
+        )
+        fullscreenItem.target = self
+        mainMenuFullscreenItem = fullscreenItem
+        viewMenu.addItem(fullscreenItem)
+
+        let floatingItem = NSMenuItem(
+            title: L10n.tr("displayMode.floating.title"),
+            action: #selector(selectFloatingModeFromMenu),
+            keyEquivalent: ""
+        )
+        floatingItem.target = self
+        mainMenuFloatingItem = floatingItem
+        viewMenu.addItem(floatingItem)
+        viewMenu.addItem(.separator())
+
+        let organizeItem = NSMenuItem(
+            title: L10n.tr("organize.menu"),
+            action: #selector(openOrganizerFromMenu),
+            keyEquivalent: ""
+        )
+        organizeItem.target = self
+        viewMenu.addItem(organizeItem)
+
+        viewMenuItem.submenu = viewMenu
+        mainMenu.addItem(viewMenuItem)
+
+        // 5. Window Menu
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: L10n.tr("mainMenu.window"))
+        let minimizeItem = NSMenuItem(
+            title: L10n.tr("mainMenu.minimize"),
+            action: #selector(NSWindow.performMiniaturize(_:)),
+            keyEquivalent: "m"
+        )
+        minimizeItem.keyEquivalentModifierMask = [.command]
+        windowMenu.addItem(minimizeItem)
+        windowMenu.addItem(
+            withTitle: L10n.tr("mainMenu.zoom"),
+            action: #selector(NSWindow.performZoom(_:)),
+            keyEquivalent: ""
+        )
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(
+            withTitle: L10n.tr("mainMenu.bringAllToFront"),
+            action: #selector(NSApplication.arrangeInFront(_:)),
+            keyEquivalent: ""
+        )
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+        NSApp.windowsMenu = windowMenu
+
+        NSApp.mainMenu = mainMenu
+        syncMainMenuDisplayModeState()
+    }
+
+    @objc private func syncMainMenuDisplayModeState() {
+        let mode = LaunchGlassDisplayMode.current
+        mainMenuFullscreenItem?.state = (mode == .fullscreen) ? .on : .off
+        mainMenuFloatingItem?.state = (mode == .floating) ? .on : .off
+    }
+
+    @objc private func openAboutFromMenu() {
+        showSettingsWindow()
+        NotificationCenter.default.post(name: .qlaunchpadSelectSettingsTab, object: nil, userInfo: ["tab": "about"])
+    }
+
+    @objc private func createNewFolderFromMenu() {
+        if !store.isPresented {
+            showLaunchpad()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            NotificationCenter.default.post(name: .qlaunchpadCreateNewFolder, object: nil)
+        }
+    }
+
+    @objc private func rescanAppsFromMenu() {
+        store.load()
+    }
+
+    @objc private func selectFullscreenModeFromMenu() {
+        LaunchGlassDisplayMode.current = .fullscreen
+    }
+
+    @objc private func selectFloatingModeFromMenu() {
+        LaunchGlassDisplayMode.current = .floating
+    }
+
+    @objc private func openOrganizerFromMenu() {
+        if !store.isPresented {
+            showLaunchpad()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            NotificationCenter.default.post(name: .qlaunchpadOpenOrganizer, object: nil)
+        }
     }
 
     private func applyDockIconPreference() {
@@ -1007,7 +1247,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func updateStatusMenu() {
         let visible = launchpadPanel?.isVisible == true && store.presentation != .hidden
-        showMenuItem?.title = L10n.tr(visible ? "menu.hide" : "menu.show")
+        let title = L10n.tr(visible ? "menu.hide" : "menu.show")
+        showMenuItem?.title = title
+        mainMenuShowItem?.title = title
     }
 
     @objc private func openSettings() {

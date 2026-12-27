@@ -386,6 +386,7 @@ final class LaunchpadContainerView: NSView {
     private let searchField: LaunchpadSearchFieldState
     private var organizeView: OrganizeModeView?
     private var activePickerSheet: NSWindow?
+    private var lastSyncedFolderCount: Int = -1
     private var cancellables = Set<AnyCancellable>()
     private var trackpadDirection: TrackpadPinchDirection?
     private var targetTrackpadProgress: CGFloat?
@@ -459,8 +460,14 @@ final class LaunchpadContainerView: NSView {
                 NotificationCenter.default.post(name: .qlaunchpadStoreChanged, object: self)
                 self.syncOverlayAlpha()
                 self.syncPageIndicatorHitState()
-                if self.store.openedFolderID != nil {
-                    self.syncFolderCardBackdrop(animated: true)
+                if let folderID = self.store.openedFolderID {
+                    let count = self.store.folder(withID: folderID)?.appIDs.count ?? 0
+                    if count != self.lastSyncedFolderCount {
+                        self.lastSyncedFolderCount = count
+                        self.syncFolderCardBackdrop(animated: true)
+                    }
+                } else if self.lastSyncedFolderCount != -1 {
+                    self.lastSyncedFolderCount = -1
                 }
             }
             .store(in: &cancellables)

@@ -308,3 +308,23 @@
 "settings.iconScale" = "Icon Size Scale";
 "settings.iconScale.reset" = "Reset";
 "settings.iconScale.detail" = "Fine-tune desktop & folder icon size with crisp Metal 4× supersampling";
+
+"mainMenu.about" = "About LaunchGlass";
+"mainMenu.services" = "Services";
+"mainMenu.hideApp" = "Hide LaunchGlass";
+"mainMenu.hideOthers" = "Hide Others";
+"mainMenu.showAll" = "Show All";
+"mainMenu.file" = "File";
+"mainMenu.closeWindow" = "Close Window";
+"mainMenu.edit" = "Edit";
+"mainMenu.undo" = "Undo";
+"mainMenu.redo" = "Redo";
+"mainMenu.cut" = "Cut";
+"mainMenu.copy" = "Copy";
+"mainMenu.paste" = "Paste";
+"mainMenu.selectAll" = "Select All";
+"mainMenu.view" = "View";
+"mainMenu.window" = "Window";
+"mainMenu.minimize" = "Minimize";
+"mainMenu.zoom" = "Zoom";
+"mainMenu.bringAllToFront" = "Bring All to Front";
