@@ -645,6 +645,9 @@ final class AppStore: ObservableObject {
     @Published private(set) var isPageGestureActive = false
 
     var pageCapacity: Int {
+        if openedFolderID != nil {
+            return GridMetrics.folderPageCapacity
+        }
         let preset = GridLayoutPreset.current
         return preset.columns * preset.exportedRows(itemCount: activeDisplayItems.count)
     }
@@ -2026,7 +2029,7 @@ final class AppStore: ObservableObject {
                 NotificationCenter.default.post(name: .qlaunchpadStoreChanged, object: nil)
                 return
             }
-            let columns = GridMetrics.columns
+            let columns = openedFolderID != nil ? GridMetrics.folderColumns : GridMetrics.columns
             let candidates = indexed.filter { item in
                 switch direction {
                 case .left: item.slot < current.slot
@@ -2109,7 +2112,8 @@ final class AppStore: ObservableObject {
             return
         }
         let navigationColumns = isInfiniteCanvas
-            ? infiniteCanvasNavigationMetrics?.columnCount ?? InfiniteCanvasMetrics.maximumColumns : GridMetrics.columns
+            ? infiniteCanvasNavigationMetrics?.columnCount ?? InfiniteCanvasMetrics.maximumColumns
+            : (openedFolderID != nil ? GridMetrics.folderColumns : GridMetrics.columns)
         let row = local / navigationColumns
         let column = local % navigationColumns
         var destination = current

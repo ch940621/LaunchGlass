@@ -4,18 +4,20 @@ import SwiftUI
 
 /// Pure AppKit + CoreAnimation LaunchOS Liquid Glass floating folder card
 /// rendered behind the Metal icon grid whenever a folder is opened.
-/// Zero SwiftUI NSHostingView overhead and zero double-blur WindowServer stalls.
+/// Compact, airy frosted crystal with directional specular refraction rim
+/// and zero SwiftUI NSHostingView overhead.
 @MainActor
 final class LiquidGlassFolderBackdropView: NSView {
     private let dimView = NSView()
     private let cardShadowContainer = NSView()
     private let cardEffectView = NSVisualEffectView()
-    private let topHighlightLayer = CAGradientLayer()
-    private let borderLayer = CAShapeLayer()
+    private let crystalSheenLayer = CAGradientLayer()
+    private let specularRimGradient = CAGradientLayer()
+    private let specularRimMask = CAShapeLayer()
     private var isCardVisible = false
 
     private(set) var cardRect: CGRect = .zero
-    static let cornerRadius: CGFloat = 34
+    static let cornerRadius: CGFloat = 38
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -24,8 +26,9 @@ final class LiquidGlassFolderBackdropView: NSView {
         alphaValue = 0
         isHidden = true
 
+        // Soft ambient dim that preserves the vibrant blurred wallpaper behind the crystal card.
         dimView.wantsLayer = true
-        dimView.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.32).cgColor
+        dimView.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.20).cgColor
         dimView.autoresizingMask = [.width, .height]
         addSubview(dimView)
 
@@ -33,12 +36,13 @@ final class LiquidGlassFolderBackdropView: NSView {
         cardShadowContainer.layer?.backgroundColor = NSColor.clear.cgColor
         cardShadowContainer.layer?.masksToBounds = false
         cardShadowContainer.layer?.shadowColor = NSColor.black.cgColor
-        cardShadowContainer.layer?.shadowOpacity = 0.36
-        cardShadowContainer.layer?.shadowRadius = 34
-        cardShadowContainer.layer?.shadowOffset = CGSize(width: 0, height: -14)
+        cardShadowContainer.layer?.shadowOpacity = 0.28
+        cardShadowContainer.layer?.shadowRadius = 42
+        cardShadowContainer.layer?.shadowOffset = CGSize(width: 0, height: -18)
         addSubview(cardShadowContainer)
 
-        cardEffectView.material = .hudWindow
+        // Airy frosted glass material (avoid heavy charcoal .hudWindow tint).
+        cardEffectView.material = .popover
         cardEffectView.blendingMode = .withinWindow
         cardEffectView.state = .active
         cardEffectView.wantsLayer = true
@@ -47,20 +51,31 @@ final class LiquidGlassFolderBackdropView: NSView {
         cardEffectView.layer?.masksToBounds = true
         cardShadowContainer.addSubview(cardEffectView)
 
-        topHighlightLayer.colors = [
-            NSColor.white.withAlphaComponent(0.16).cgColor,
-            NSColor.white.withAlphaComponent(0.04).cgColor,
-            NSColor.black.withAlphaComponent(0.10).cgColor
+        // Luminous top-lit Liquid Glass crystal sheen (pure white frosted veil, zero muddy dark tint).
+        crystalSheenLayer.colors = [
+            NSColor.white.withAlphaComponent(0.22).cgColor,
+            NSColor.white.withAlphaComponent(0.09).cgColor,
+            NSColor.white.withAlphaComponent(0.04).cgColor
         ]
-        topHighlightLayer.locations = [0.0, 0.38, 1.0]
-        topHighlightLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
-        topHighlightLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
-        cardEffectView.layer?.addSublayer(topHighlightLayer)
+        crystalSheenLayer.locations = [0.0, 0.42, 1.0]
+        crystalSheenLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
+        crystalSheenLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
+        cardEffectView.layer?.addSublayer(crystalSheenLayer)
 
-        borderLayer.fillColor = NSColor.clear.cgColor
-        borderLayer.strokeColor = NSColor.white.withAlphaComponent(0.36).cgColor
-        borderLayer.lineWidth = 1.15
-        cardEffectView.layer?.addSublayer(borderLayer)
+        // Directional Liquid Glass specular rim (bright top-left catch + gentle bottom-right reflection).
+        specularRimGradient.colors = [
+            NSColor.white.withAlphaComponent(0.68).cgColor,
+            NSColor.white.withAlphaComponent(0.24).cgColor,
+            NSColor.white.withAlphaComponent(0.42).cgColor
+        ]
+        specularRimGradient.locations = [0.0, 0.52, 1.0]
+        specularRimGradient.startPoint = CGPoint(x: 0.0, y: 1.0)
+        specularRimGradient.endPoint = CGPoint(x: 1.0, y: 0.0)
+        specularRimMask.fillColor = NSColor.clear.cgColor
+        specularRimMask.strokeColor = NSColor.white.cgColor
+        specularRimMask.lineWidth = 1.35
+        specularRimGradient.mask = specularRimMask
+        cardEffectView.layer?.addSublayer(specularRimGradient)
     }
 
     required init?(coder: NSCoder) {
@@ -91,15 +106,16 @@ final class LiquidGlassFolderBackdropView: NSView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        topHighlightLayer.frame = localBounds
-        let roundedPath = CGPath(
-            roundedRect: localBounds.insetBy(dx: 0.6, dy: 0.6),
-            cornerWidth: Self.cornerRadius,
-            cornerHeight: Self.cornerRadius,
+        crystalSheenLayer.frame = localBounds
+        specularRimGradient.frame = localBounds
+        specularRimMask.frame = localBounds
+        let strokeRect = localBounds.insetBy(dx: 0.7, dy: 0.7)
+        specularRimMask.path = CGPath(
+            roundedRect: strokeRect,
+            cornerWidth: Self.cornerRadius - 0.7,
+            cornerHeight: Self.cornerRadius - 0.7,
             transform: nil
         )
-        borderLayer.frame = localBounds
-        borderLayer.path = roundedPath
         cardShadowContainer.layer?.shadowPath = CGPath(
             roundedRect: localBounds,
             cornerWidth: Self.cornerRadius,
@@ -116,17 +132,29 @@ final class LiquidGlassFolderBackdropView: NSView {
     }
 
     func setFolderVisible(_ visible: Bool, cardRect topLeftRect: CGRect, animated: Bool) {
-        updateCardRect(topLeftRect)
-        let stateChanged = (isCardVisible != visible)
+        let wasVisible = isCardVisible
+        let rectChanged = !cardRect.equalTo(topLeftRect)
         isCardVisible = visible
-        guard stateChanged || !animated else { return }
 
         if visible {
+            if wasVisible && rectChanged && animated {
+                // Smoothly morph compact card height when apps are added/removed inside an open folder.
+                cardRect = topLeftRect
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.24
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                    ctx.allowsImplicitAnimation = true
+                    syncCardGeometry()
+                }
+                return
+            }
+            updateCardRect(topLeftRect)
+            guard !wasVisible || !animated else { return }
             isHidden = false
             if animated {
-                applyCardScale(0.94, animated: false)
+                applyCardScale(0.90, animated: false)
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.28
+                    ctx.duration = 0.30
                     ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
                     animator().alphaValue = 1
                 }
@@ -136,10 +164,12 @@ final class LiquidGlassFolderBackdropView: NSView {
                 alphaValue = 1
             }
         } else {
+            updateCardRect(topLeftRect)
+            guard wasVisible || !animated else { return }
             if animated {
-                applyCardScale(0.95, animated: true)
+                applyCardScale(0.92, animated: true)
                 NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = 0.20
+                    ctx.duration = 0.22
                     ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     animator().alphaValue = 0
                 }, completionHandler: { [weak self] in
@@ -170,7 +200,7 @@ final class LiquidGlassFolderBackdropView: NSView {
             let anim = CABasicAnimation(keyPath: "transform")
             anim.fromValue = cardLayer.presentation()?.transform ?? cardLayer.transform
             anim.toValue = transform
-            anim.duration = 0.28
+            anim.duration = 0.30
             anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
             cardLayer.add(anim, forKey: "folderCardScale")
         } else {
@@ -192,27 +222,18 @@ final class LiquidGlassFolderBackdropView: NSView {
         )
     }
 
-    /// Computes a unified Liquid Glass card whose top band cleanly houses the
-    /// folder title + `+` / `×` controls and whose body frames the Metal grid.
+    /// Single source of truth shared with `GridMetrics.folder(...)`.
     static func computeCardRect(
         in bounds: CGSize,
-        metrics: GridMetrics,
-        searchFieldLayout: LaunchpadSearchFieldLayout
+        searchFieldLayout: LaunchpadSearchFieldLayout,
+        itemCount: Int
     ) -> CGRect {
         guard bounds.width > 100, bounds.height > 100 else { return .zero }
-        let headerBandHeight: CGFloat = searchFieldLayout.size.height + 26
-        let bottomPad: CGFloat = 28
-        let sidePad: CGFloat = 34
-
-        let desiredWidth = min(bounds.width - 56, max(metrics.gridWidth + sidePad * 2, 540))
-        // Keep the folder header strictly INSIDE the top of the Liquid Glass card
-        // even on large 2K/4K displays where `metrics.gridTop` sits lower.
-        let minTop: CGFloat = max(20, searchFieldLayout.topInset - 14)
-        let idealTop: CGFloat = max(minTop, metrics.gridTop - headerBandHeight)
-        let desiredBottom = min(bounds.height - 58, metrics.gridTop + metrics.gridHeight + bottomPad)
-        let desiredHeight = max(280, desiredBottom - idealTop)
-        let x = round((bounds.width - desiredWidth) * 0.5)
-        return CGRect(x: x, y: round(idealTop), width: round(desiredWidth), height: round(desiredHeight))
+        return GridMetrics.folder(
+            size: bounds,
+            minimumGridTop: searchFieldLayout.minimumGridTop,
+            itemCount: itemCount
+        ).cardRect
     }
 }
 

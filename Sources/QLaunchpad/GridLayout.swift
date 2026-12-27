@@ -143,6 +143,11 @@ struct GridMetrics {
     static var rows: Int { current.rows }
     static var pageCapacity: Int { columns * rows }
 
+    /// Compact, balanced LaunchOS-style folder grid (4 columns × 3 rows = 12 per page).
+    static let folderColumns = 4
+    static let folderRows = 3
+    static let folderPageCapacity = folderColumns * folderRows
+
     private static var current: GridLayoutPreset { GridLayoutPreset.current }
 
     /// Display size of each app icon in points.
@@ -158,6 +163,8 @@ struct GridMetrics {
     let iconSize: CGFloat
     let columnCount: Int
     let rowCount: Int
+    /// Non-empty for compact folder layouts; describes the enclosing Liquid Glass card in top-left coords.
+    let cardRect: CGRect
     var itemsPerPage: Int { columnCount * rowCount }
 
     init(size: CGSize, minimumGridTop: CGFloat) {
@@ -213,6 +220,94 @@ struct GridMetrics {
             // Prefer optical center slightly above geometric center (search field above).
             gridTop = max(vertical.insetTop, (size.height - gridHeight) / 2 - vertical.opticalLift)
         }
+        cardRect = .zero
+    }
+
+    private init(
+        size: CGSize,
+        cellWidth: CGFloat,
+        cellHeight: CGFloat,
+        gridWidth: CGFloat,
+        gridHeight: CGFloat,
+        gridLeft: CGFloat,
+        gridTop: CGFloat,
+        iconSize: CGFloat,
+        columnCount: Int,
+        rowCount: Int,
+        cardRect: CGRect
+    ) {
+        self.size = size
+        self.cellWidth = cellWidth
+        self.cellHeight = cellHeight
+        self.gridWidth = gridWidth
+        self.gridHeight = gridHeight
+        self.gridLeft = gridLeft
+        self.gridTop = gridTop
+        self.iconSize = iconSize
+        self.columnCount = columnCount
+        self.rowCount = rowCount
+        self.cardRect = cardRect
+    }
+
+    /// Compact, jewel-like LaunchOS-style folder grid sized tightly to the
+    /// folder's visible rows (1–3 rows × 4 columns) and optically centered.
+    static func folder(
+        size: CGSize,
+        minimumGridTop: CGFloat,
+        itemCount: Int
+    ) -> GridMetrics {
+        let cols = folderColumns
+        let rows = folderRows
+        let safeCount = max(1, itemCount)
+        let visibleRows = max(1, min(rows, Int(ceil(Double(safeCount) / Double(cols)))))
+
+        let maxCardWidth = min(max(360, size.width - 72), 660)
+        let padX: CGFloat = max(24, min(36, floor(maxCardWidth * 0.055)))
+        let usableWidth = max(240, maxCardWidth - padX * 2)
+        let cellW = floor(usableWidth / CGFloat(cols))
+
+        let presetIcon = current.layoutIconPointSize
+        let baseIcon = min(presetIcon, max(58, min(92, cellW - 44)))
+        let extraLabel = max(0, AppLabelSize.current.pointSize - AppLabelSize.defaultSize.pointSize)
+
+        let padTop: CGFloat = 28
+        let padBottom: CGFloat = 24
+        let headerClearance = max(92, minimumGridTop + 14)
+        let maxCardHeight = max(200, size.height - headerClearance - 76)
+
+        let preferredCellH = baseIcon + 52 + extraLabel
+        let maxCellH = floor((maxCardHeight - padTop - padBottom) / CGFloat(visibleRows))
+        let cellH = max(baseIcon + 28, min(preferredCellH, maxCellH))
+        let iconSz = min(baseIcon, max(52, cellH - 36 - extraLabel))
+
+        let gridW = cellW * CGFloat(cols)
+        let visibleGridH = cellH * CGFloat(visibleRows)
+        let fullGridH = cellH * CGFloat(rows)
+
+        let cardW = round(gridW + padX * 2)
+        let cardH = round(min(maxCardHeight, visibleGridH + padTop + padBottom))
+        let cardLeft = round((size.width - cardW) * 0.5)
+        // Slightly below geometric center so the floating folder title above the card feels optically centered.
+        let idealCardTop = (size.height - cardH) * 0.5 + 22
+        let cardTop = round(min(max(headerClearance, idealCardTop), max(headerClearance, size.height - cardH - 56)))
+
+        let gridLeft = round(cardLeft + padX)
+        let gridTop = round(cardTop + padTop)
+        let cardRect = CGRect(x: cardLeft, y: cardTop, width: cardW, height: cardH)
+
+        return GridMetrics(
+            size: size,
+            cellWidth: cellW,
+            cellHeight: cellH,
+            gridWidth: gridW,
+            gridHeight: fullGridH,
+            gridLeft: gridLeft,
+            gridTop: gridTop,
+            iconSize: iconSz,
+            columnCount: cols,
+            rowCount: rows,
+            cardRect: cardRect
+        )
     }
 
     /// Comfortable padding on large displays. 7×5 128pt on a 13" built-in

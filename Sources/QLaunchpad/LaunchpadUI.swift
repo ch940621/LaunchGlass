@@ -138,9 +138,9 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content>, NSGes
         if isFolderOpen {
             // Cover the folder header title + Add Apps (+) + Close buttons aligned
             // directly inside the Liquid Glass folder card top band.
-            let top = (folderHeaderTopInset ?? searchFieldLayout.topInset) - 12
-            let height = searchFieldLayout.size.height + 24
-            let expandedWidth = min(bounds.width - 40, max(base.width + 200, 540))
+            let top = (folderHeaderTopInset ?? searchFieldLayout.topInset) - 10
+            let height: CGFloat = 66
+            let expandedWidth = min(bounds.width - 32, max(base.width + 200, 700))
             let y = isFlipped ? bounds.minY + top : bounds.maxY - top - height
             return NSRect(
                 x: (bounds.width - expandedWidth) * 0.5,
@@ -290,6 +290,7 @@ final class LaunchpadSearchFieldState: ObservableObject {
     @Published var trackpadProgress: CGFloat = 1
     @Published var displayMode: LaunchGlassDisplayMode = LaunchGlassDisplayMode.current
     @Published var folderHeaderTopInset: CGFloat?
+    @Published var folderCardWidth: CGFloat = 620
 }
 
 /// Pure AppKit + CoreAnimation Tahoe / LaunchOS Liquid Glass floating window chrome
@@ -458,6 +459,9 @@ final class LaunchpadContainerView: NSView {
                 NotificationCenter.default.post(name: .qlaunchpadStoreChanged, object: self)
                 self.syncOverlayAlpha()
                 self.syncPageIndicatorHitState()
+                if self.store.openedFolderID != nil {
+                    self.syncFolderCardBackdrop(animated: true)
+                }
             }
             .store(in: &cancellables)
 
@@ -726,19 +730,25 @@ final class LaunchpadContainerView: NSView {
             metalView.activeFolderCardRect = .zero
             return
         }
-        let metrics = GridMetrics(
-            size: stageSize,
-            minimumGridTop: searchField.layout.minimumGridTop
-        )
+        let folderItemCount: Int
+        if let folderID = store.openedFolderID, let folder = store.folder(withID: folderID) {
+            folderItemCount = max(folder.appIDs.count, 1)
+        } else {
+            folderItemCount = 4
+        }
         let cardRect = LiquidGlassFolderBackdropView.computeCardRect(
             in: stageSize,
-            metrics: metrics,
-            searchFieldLayout: searchField.layout
+            searchFieldLayout: searchField.layout,
+            itemCount: folderItemCount
         )
-        let headerTop: CGFloat? = isOpen ? (cardRect.minY + 14) : nil
+        // Float the LaunchOS folder title gracefully ABOVE the compact crystal card.
+        let headerTop: CGFloat? = isOpen ? max(22, cardRect.minY - 60) : nil
         overlayView.folderHeaderTopInset = headerTop
         if searchField.folderHeaderTopInset != headerTop {
             searchField.folderHeaderTopInset = headerTop
+        }
+        if isOpen && abs(searchField.folderCardWidth - cardRect.width) > 0.5 {
+            searchField.folderCardWidth = cardRect.width
         }
         metalView.activeFolderCardRect = isOpen ? cardRect : .zero
         folderBackdropView.setFolderVisible(isOpen, cardRect: cardRect, animated: animated)
@@ -1110,8 +1120,13 @@ struct LaunchpadOverlayView: View {
                     ZStack {
                         if let folderID = store.openedFolderID,
                            let folder = store.folder(withID: folderID) {
-                            FolderTitleField(store: store, folder: folder, layout: searchField.layout)
-                                .transition(.opacity)
+                            FolderTitleField(
+                                store: store,
+                                folder: folder,
+                                layout: searchField.layout,
+                                cardWidth: searchField.folderCardWidth
+                            )
+                            .transition(.opacity)
                         } else {
                             SearchField(store: store, searchField: searchField, layout: searchField.layout)
                                 .transition(.opacity)
@@ -1315,92 +1330,75 @@ private struct FolderTitleField: View {
     @ObservedObject var store: AppStore
     let folder: AppFolder
     let layout: LaunchpadSearchFieldLayout
+    let cardWidth: CGFloat
     @State private var draftName: String
+    @State private var isHoveringTitle = false
     @FocusState private var isFocused: Bool
 
-    init(store: AppStore, folder: AppFolder, layout: LaunchpadSearchFieldLayout) {
+    init(store: AppStore, folder: AppFolder, layout: LaunchpadSearchFieldLayout, cardWidth: CGFloat) {
         self.store = store
         self.folder = folder
         self.layout = layout
+        self.cardWidth = cardWidth
         _draftName = State(initialValue: folder.name)
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Color.clear
-                .frame(width: 68, height: 1)
-
+        ZStack {
+            // Centered LaunchOS-style floating folder title above the crystal card
             TextField(L10n.tr("launchpad.folder"), text: $draftName) {
                 commitName()
             }
             .textFieldStyle(.plain)
-            .font(.system(size: 22, weight: .semibold, design: .rounded))
+            .font(.system(size: 26, weight: .semibold, design: .rounded))
             .foregroundStyle(.white.opacity(0.96))
+            .shadow(color: .black.opacity(0.28), radius: 8, y: 2)
             .multilineTextAlignment(.center)
             .lineLimit(1)
             .truncationMode(.middle)
             .focused($isFocused)
-            .padding(.horizontal, 14)
-            .frame(
-                width: min(layout.size.width + 20, layout.hitSize.width),
-                height: layout.size.height
-            )
+            .padding(.horizontal, 18)
+            .frame(maxWidth: max(220, cardWidth - 180), minHeight: 42, maxHeight: 42)
             .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(isFocused ? 0.14 : 0))
+                Capsule(style: .continuous)
+                    .fill(Color.white.opacity(isFocused ? 0.16 : (isHoveringTitle ? 0.09 : 0)))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(isFocused ? 0.34 : 0), lineWidth: 1)
+                Capsule(style: .continuous)
+                    .strokeBorder(Color.white.opacity(isFocused ? 0.42 : (isHoveringTitle ? 0.22 : 0)), lineWidth: 1)
             }
+            .onHover { isHoveringTitle = $0 }
+            .animation(.easeOut(duration: 0.15), value: isFocused)
+            .animation(.easeOut(duration: 0.15), value: isHoveringTitle)
 
-            HStack(spacing: 8) {
+            // Right-aligned compact glass `+` button aligned to the glass card's right edge
+            HStack {
+                Spacer()
                 if store.allowsUserLayoutEditing {
-                    Button {
+                    GlassToolbarIconButton(
+                        symbol: "plus",
+                        size: 14,
+                        help: L10n.tr("context.manageFolderApps")
+                    ) {
                         NotificationCenter.default.post(
                             name: .qlaunchpadEditFolderApps,
                             object: nil,
                             userInfo: ["folderID": folder.id]
                         )
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .frame(width: 30, height: 30)
-                            .background {
-                                if #available(macOS 26.0, *) {
-                                    Circle().fill(.clear).glassEffect(.clear.interactive(true), in: Circle())
-                                } else {
-                                    Circle().fill(Color.white.opacity(0.16))
-                                }
-                            }
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.9))
                     }
-                    .buttonStyle(.plain)
-                    .help(L10n.tr("context.manageFolderApps"))
-                }
-
-                Button {
-                    store.exitFolder()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.84))
-                        .frame(width: 30, height: 30)
-                        .background {
-                            if #available(macOS 26.0, *) {
-                                Circle().fill(.clear).glassEffect(.clear.interactive(true), in: Circle())
-                            } else {
-                                Circle().fill(Color.white.opacity(0.14))
-                            }
+                    .background {
+                        if #available(macOS 26.0, *) {
+                            Circle().fill(.clear).glassEffect(.clear.interactive(true), in: Circle())
+                        } else {
+                            Circle().fill(Color.white.opacity(0.14))
                         }
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.9))
+                    }
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.32), lineWidth: 0.9))
                 }
-                .buttonStyle(.plain)
-                .help(L10n.tr("settings.keyboard.close"))
             }
-            .frame(width: 68, alignment: .trailing)
+            .padding(.horizontal, 8)
         }
+        .frame(width: max(360, cardWidth), height: 46)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(L10n.tr("launchpad.folderName"))
         .onAppear {

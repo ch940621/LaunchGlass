@@ -268,8 +268,19 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
 
     var searchFieldLayout = LaunchpadSearchFieldLayout()
 
-    private var gridMetrics: GridMetrics {
+    private var rootGridMetrics: GridMetrics {
         GridMetrics(size: bounds.size, minimumGridTop: searchFieldLayout.minimumGridTop)
+    }
+
+    private var gridMetrics: GridMetrics {
+        if displayedFolderID != nil {
+            return GridMetrics.folder(
+                size: bounds.size,
+                minimumGridTop: searchFieldLayout.minimumGridTop,
+                itemCount: max(displayedItems.count, 1)
+            )
+        }
+        return rootGridMetrics
     }
 
     private var canvasTopInset: CGFloat { max(120, searchFieldLayout.minimumGridTop) }
@@ -1477,7 +1488,7 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
         }
         return LaunchpadInsertionHover.boundary(
             at: point, firstRowY: first.y, cellSize: cell,
-            iconWidth: metrics.iconSize, columns: GridMetrics.columns, itemCount: count,
+            iconWidth: metrics.iconSize, columns: metrics.columnCount, itemCount: count,
             retaining: retained.map { $0 - firstIndex }, leadingX: { _ in first.x }
         ).map { firstIndex + $0 }
     }
@@ -3125,7 +3136,7 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
                 128 * canvasScale
             )
         }
-        let metrics = gridMetrics
+        let metrics = rootGridMetrics
         let center = metrics.iconCenter(globalIndex: slot, pageOffset: pageOffset)
         return (CGPoint(x: center.x + offset.x, y: center.y + offset.y), metrics.iconSize)
     }
@@ -3181,15 +3192,11 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
     private func folderOpenDestinationLayout(
         itemCount: Int
     ) -> (centers: [CGPoint], iconSize: CGFloat) {
-        if GridLayoutPreset.current.isInfiniteCanvas {
-            let metrics = infiniteCanvasMetrics(itemCount: itemCount)
-            let scale = max(metrics.fittedScale, 0.12)
-            let centers = (0..<itemCount).map {
-                metrics.screenCenter(globalIndex: Double($0), scale: scale, pan: .zero)
-            }
-            return (centers, 128 * scale)
-        }
-        let metrics = gridMetrics
+        let metrics = GridMetrics.folder(
+            size: bounds.size,
+            minimumGridTop: searchFieldLayout.minimumGridTop,
+            itemCount: max(itemCount, 1)
+        )
         let centers = (0..<itemCount).map {
             metrics.iconCenter(globalIndex: Double($0), pageOffset: 0)
         }
@@ -3231,7 +3238,7 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
             pageOffset: transition.rootPageOffset,
             alphaScale: alphaScale,
             now: now,
-            metrics: metrics,
+            metrics: rootGridMetrics,
             midX: midX,
             midY: midY,
             iconDrawTextures: &iconDrawTextures,
@@ -3984,8 +3991,11 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
         style: GridDrawStyle = GridDrawStyle()
     ) {
         guard !items.isEmpty, alphaScale > 0.001 else { return }
-        let infiniteCanvas = GridLayoutPreset.current.isInfiniteCanvas
-        let cap = infiniteCanvas ? max(items.count, 1) : store.pageCapacity
+        let isFolderView = !style.usesRootLayout && displayedFolderID != nil
+        let infiniteCanvas = !isFolderView && GridLayoutPreset.current.isInfiniteCanvas
+        let cap = infiniteCanvas
+            ? max(items.count, 1)
+            : (style.usesRootLayout ? GridMetrics.pageCapacity : store.pageCapacity)
         let useStoredSlots = style.usesRootLayout ? store.usesFreePlacementOnRoot : store.usesFreePlacement
         let showsReorderPreview = dragReorderTarget != nil && contentTransitionPhase == .idle
             && !style.usesRootLayout && !style.suppressPerIconMotion
@@ -4003,8 +4013,8 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
         let canvasMetrics = infiniteCanvas
             ? infiniteCanvasMetrics(itemCount: items.count)
             : nil
-        let animationColumns = canvasMetrics?.columnCount ?? GridMetrics.columns
-        let animationRows = canvasMetrics?.rows ?? GridMetrics.rows
+        let animationColumns = canvasMetrics?.columnCount ?? metrics.columnCount
+        let animationRows = canvasMetrics?.rows ?? metrics.rowCount
         // During a root/folder or search view swap, the only animated property
         // is the shared view opacity. Skip entrance, zoom, and content scaling
         // while the outgoing and incoming grids are being swapped.
