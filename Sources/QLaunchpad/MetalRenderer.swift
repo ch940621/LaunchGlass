@@ -4264,14 +4264,19 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
                 let hoverProgress = smoothstep(dragHoverProgress)
                 let isHoverVisualTarget = dragHoverVisualTargetID == itemID
                     && draggedAppID != itemID
-                let isFolderDropTarget = isHoverVisualTarget && folder != nil
-                let targetScale = isFolderDropTarget ? 1 + 0.08 * hoverProgress : 1
+                // Four-state LaunchOS tactile icon physics:
+                // 1) Hover: 1.055× spring lift + 1.15× frosted glass cushion
+                // 2) Press: 0.93× tactile compression
+                // 3) Drag lift: 1.08× elevation off the surface
+                // 4) Drop target: 1.10× welcoming swell
+                let targetScale = isHoverVisualTarget ? 1 + 0.10 * hoverProgress : 1
                 let launchOSHover = hoverAnimValues[itemID] ?? 0
                 let hoverScale: CGFloat = (!isDragged && !pressed && !style.suppressPerIconMotion)
-                    ? (1 + 0.048 * smoothstep(launchOSHover))
+                    ? (1 + 0.055 * smoothstep(launchOSHover))
                     : 1
-                let pressScale: CGFloat = pressed ? 0.945 : 1
-                let iconSize = metrics.iconSize * itemScale * targetScale * hoverScale * pressScale
+                let pressScale: CGFloat = pressed ? 0.93 : 1
+                let dragLiftScale: CGFloat = isDragged ? 1.08 : 1.0
+                let iconSize = metrics.iconSize * itemScale * targetScale * hoverScale * pressScale * dragLiftScale
 
                 if let texture {
                     if launchOSHover > 0.005,
@@ -4282,7 +4287,7 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
                         iconSprites.insert(
                             .hoverPlate(
                                 center: c,
-                                size: iconSize * 1.09,
+                                size: iconSize * 1.15,
                                 alpha: drawnAlpha * Float(smoothstep(launchOSHover))
                             ),
                             at: 0
@@ -4383,12 +4388,15 @@ final class LaunchpadMetalView: MTKView, MTKViewDelegate, NSGestureRecognizerDel
                             width: label.widthPoints * labelScale,
                             height: label.heightPoints * labelScale
                         )
+                    // Resting labels stay 1:1 pixel-snapped (no hover scaling jitter),
+                    // while subtly brightening on hover for crisp visual feedback.
+                    let labelAlphaBoost = Float(0.90 + 0.10 * smoothstep(launchOSHover))
                     labelsBySheet[label.sheet].append(
                         .label(
                             center: lc,
                             size: size,
                             uv: label.uv,
-                            alpha: drawnAlpha * 0.95,
+                            alpha: drawnAlpha * labelAlphaBoost,
                             snapToPixels: snapToPixels
                         )
                     )

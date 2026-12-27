@@ -140,7 +140,7 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content>, NSGes
             // directly inside the Liquid Glass folder card top band.
             let top = (folderHeaderTopInset ?? searchFieldLayout.topInset) - 10
             let height: CGFloat = 66
-            let expandedWidth = min(bounds.width - 32, max(base.width + 200, 700))
+            let expandedWidth = min(bounds.width - 32, max(base.width + 200, 1220))
             let y = isFlipped ? bounds.minY + top : bounds.maxY - top - height
             return NSRect(
                 x: (bounds.width - expandedWidth) * 0.5,
@@ -521,6 +521,17 @@ final class LaunchpadContainerView: NSView {
             name: .qlaunchpadEditFolderApps,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(gridLayoutDidChange),
+            name: .qlaunchpadGridLayoutChanged,
+            object: nil
+        )
+    }
+
+    @objc private func gridLayoutDidChange() {
+        syncFolderCardBackdrop(animated: true)
+        metalView.needsDisplay = true
     }
 
     required init?(coder: NSCoder) {

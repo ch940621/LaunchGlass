@@ -555,6 +555,10 @@ private struct AppearanceSettingsView: View {
     @ObservedObject var store: AppStore
     @AppStorage(LaunchGlassDisplayMode.defaultsKey)
     private var displayModeRaw = LaunchGlassDisplayMode.defaultMode.rawValue
+    @AppStorage(FolderLayoutStyle.defaultsKey)
+    private var folderStyleRaw = FolderLayoutStyle.defaultStyle.rawValue
+    @AppStorage(IconScalePreferences.defaultsKey)
+    private var iconScale = IconScalePreferences.defaultScale
     @AppStorage("showLabels") private var showLabels = true
     @AppStorage(AppLabelSize.defaultsKey) private var appLabelSize = AppLabelSize.defaultSize
     @AppStorage(LaunchpadSearchFieldSize.defaultsKey)
@@ -582,6 +586,10 @@ private struct AppearanceSettingsView: View {
         LaunchGlassDisplayMode(rawValue: displayModeRaw) ?? .fullscreen
     }
 
+    private var activeFolderStyle: FolderLayoutStyle {
+        FolderLayoutStyle(rawValue: folderStyleRaw) ?? .classic
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
@@ -606,6 +614,22 @@ private struct AppearanceSettingsView: View {
                     .padding(14)
                 }
 
+                // Visual 3-Style Folder Card Picker
+                SettingsCard(title: L10n.tr("settings.folderStyle")) {
+                    HStack(spacing: 10) {
+                        ForEach(FolderLayoutStyle.allCases) { style in
+                            FolderStylePreviewCard(
+                                style: style,
+                                isSelected: activeFolderStyle == style
+                            ) {
+                                folderStyleRaw = style.rawValue
+                                FolderLayoutStyle.current = style
+                            }
+                        }
+                    }
+                    .padding(14)
+                }
+
                 // Grid & Labels
                 SettingsCard(title: L10n.tr("settings.section.display")) {
                     SettingsRow(title: L10n.tr("settings.layout")) {
@@ -623,6 +647,45 @@ private struct AppearanceSettingsView: View {
                             NotificationCenter.default.post(name: .qlaunchpadGridLayoutChanged, object: nil)
                         }
                     }
+
+                    SettingsRowDivider()
+
+                    // Global Icon Scale Slider (applies to both desktop & opened folders)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(L10n.tr("settings.iconScale"))
+                                .font(.system(size: 13, weight: .medium))
+                            Spacer()
+                            if abs(iconScale - IconScalePreferences.defaultScale) > 0.01 {
+                                Button(L10n.tr("settings.iconScale.reset")) {
+                                    iconScale = IconScalePreferences.defaultScale
+                                    NotificationCenter.default.post(name: .qlaunchpadGridLayoutChanged, object: nil)
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Color.accentColor)
+                            }
+                            Text("\(Int((iconScale * 100).rounded()))%")
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                        }
+                        Slider(
+                            value: $iconScale,
+                            in: IconScalePreferences.minimumScale...IconScalePreferences.maximumScale,
+                            step: 0.05
+                        )
+                        .onChange(of: iconScale) { _, _ in
+                            NotificationCenter.default.post(name: .qlaunchpadGridLayoutChanged, object: nil)
+                        }
+                        Text(L10n.tr("settings.iconScale.detail"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
 
                     SettingsRowDivider()
 
@@ -881,6 +944,116 @@ private struct AppearanceSettingsView: View {
         if modeWasCustom {
             NotificationCenter.default.post(name: .qlaunchpadBackgroundChanged, object: nil)
         }
+    }
+}
+
+private struct FolderStylePreviewCard: View {
+    let style: FolderLayoutStyle
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+
+    private var previewWidthRatio: CGFloat {
+        switch style {
+        case .compact: 0.64
+        case .classic: 0.78
+        case .spacious: 0.90
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                GeometryReader { geo in
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.14, green: 0.26, blue: 0.54),
+                                        Color(red: 0.34, green: 0.22, blue: 0.58),
+                                        Color(red: 0.14, green: 0.42, blue: 0.64)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+
+                        VStack(spacing: 4) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.80))
+                                .frame(width: 28, height: 3.5)
+
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.50), lineWidth: 0.75)
+                                )
+                                .overlay(
+                                    VStack(spacing: style == .spacious ? 3.5 : 4.5) {
+                                        ForEach(0..<min(style.rows, 3), id: \.self) { _ in
+                                            HStack(spacing: style == .spacious ? 3.5 : 4.5) {
+                                                ForEach(0..<style.columns, id: \.self) { _ in
+                                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                                        .fill(Color.white.opacity(0.88))
+                                                        .frame(
+                                                            width: style == .spacious ? 6 : 7,
+                                                            height: style == .spacious ? 6 : 7
+                                                        )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(6)
+                                )
+                                .frame(
+                                    width: max(48, geo.size.width * previewWidthRatio),
+                                    height: style == .spacious ? 44 : 38
+                                )
+                                .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
+                        }
+                    }
+                }
+                .frame(height: 66)
+
+                HStack(spacing: 4) {
+                    Text(style.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    Text(style.matrixLabel)
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 13))
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.4))
+                }
+
+                Text(style.detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.10) : (isHovering ? Color.primary.opacity(0.04) : Color.primary.opacity(0.02)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.accentColor.opacity(0.60) : Color(nsColor: .separatorColor).opacity(0.45),
+                        lineWidth: isSelected ? 1.4 : 0.75
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
     }
 }
 

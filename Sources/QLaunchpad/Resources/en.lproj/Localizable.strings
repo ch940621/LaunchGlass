@@ -297,3 +297,14 @@
 "settings.section.triggers" = "Triggers & Activation";
 "launchpad.searchEmpty.title" = "No Matching Apps";
 "launchpad.searchEmpty.hint" = "Try another keyword or press Esc to clear search";
+
+"settings.folderStyle" = "Folder Card Style";
+"folderStyle.classic.title" = "Classic";
+"folderStyle.classic.detail" = "Spacious macOS Launchpad & LaunchOS proportions";
+"folderStyle.compact.title" = "Compact";
+"folderStyle.compact.detail" = "Tidy iPadOS-style card with clean breathing room";
+"folderStyle.spacious.title" = "Spacious";
+"folderStyle.spacious.detail" = "Fits 24 apps per page for large folders";
+"settings.iconScale" = "Icon Size Scale";
+"settings.iconScale.reset" = "Reset";
+"settings.iconScale.detail" = "Fine-tune desktop & folder icon size with crisp Metal 4× supersampling";

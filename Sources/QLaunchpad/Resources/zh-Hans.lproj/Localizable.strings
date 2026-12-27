@@ -297,3 +297,14 @@
 "settings.section.triggers" = "唤起与触发";
 "launchpad.searchEmpty.title" = "未找到匹配的应用";
 "launchpad.searchEmpty.hint" = "试试更换关键词或拼音，按 Esc 清空搜索";
+
+"settings.folderStyle" = "文件夹卡片样式";
+"folderStyle.classic.title" = "经典宽敞";
+"folderStyle.classic.detail" = "对标原生 Launchpad 与 LaunchOS，舒展留白";
+"folderStyle.compact.title" = "精巧卡片";
+"folderStyle.compact.detail" = "iPadOS 精致弹窗比例，适合精简分组";
+"folderStyle.spacious.title" = "大容宽屏";
+"folderStyle.spacious.detail" = "单页容纳 24 个应用，大文件夹少翻页";
+"settings.iconScale" = "图标视觉大小";
+"settings.iconScale.reset" = "恢复默认";
+"settings.iconScale.detail" = "按比例微调主屏与文件夹内图标大小（实时 Metal 4× 超采样保持锐利）";

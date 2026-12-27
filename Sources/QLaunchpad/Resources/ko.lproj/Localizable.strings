@@ -307,3 +307,14 @@
 "settings.section.triggers" = "호출 및 트리거";
 "launchpad.searchEmpty.title" = "일치하는 앱이 없습니다";
 "launchpad.searchEmpty.hint" = "다른 검색어를 입력하거나 Esc로 검색을 초기화하세요";
+
+"settings.folderStyle" = "폴더 카드 스타일";
+"folderStyle.classic.title" = "클래식";
+"folderStyle.classic.detail" = "기본 Launchpad / LaunchOS 스타일의 여유로운 비율";
+"folderStyle.compact.title" = "컴팩트";
+"folderStyle.compact.detail" = "iPadOS 스타일의 깔끔하고 아담한 카드";
+"folderStyle.spacious.title" = "와이드 대용량";
+"folderStyle.spacious.detail" = "한 페이지에 24개 앱 표시로 페이지 넘김 최소화";
+"settings.iconScale" = "아이콘 크기 배율";
+"settings.iconScale.reset" = "기본값";
+"settings.iconScale.detail" = "바탕화면과 폴더 아이콘 크기를 미세 조정 (Metal 4× 고화질 유지)";

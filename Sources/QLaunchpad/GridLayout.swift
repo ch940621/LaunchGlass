@@ -138,15 +138,85 @@ enum GridLayoutPreset: String, CaseIterable, Identifiable {
     }
 }
 
+/// User-selectable opened-folder card proportion & grid density.
+enum FolderLayoutStyle: String, CaseIterable, Identifiable {
+    case classic
+    case compact
+    case spacious
+
+    static let defaultsKey = "launchGlassFolderLayoutStyle"
+    static let defaultStyle: Self = .classic
+
+    var id: Self { self }
+
+    var columns: Int {
+        switch self {
+        case .classic: 5
+        case .compact: 4
+        case .spacious: 6
+        }
+    }
+
+    var rows: Int {
+        switch self {
+        case .classic: 3
+        case .compact: 3
+        case .spacious: 4
+        }
+    }
+
+    var pageCapacity: Int { columns * rows }
+
+    var title: String {
+        L10n.tr("folderStyle.\(rawValue).title")
+    }
+
+    var detail: String {
+        L10n.tr("folderStyle.\(rawValue).detail")
+    }
+
+    var matrixLabel: String {
+        "\(columns) × \(rows)"
+    }
+
+    static var current: Self {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: defaultsKey),
+                  let style = Self(rawValue: raw) else {
+                return defaultStyle
+            }
+            return style
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey)
+            NotificationCenter.default.post(name: .qlaunchpadGridLayoutChanged, object: nil)
+        }
+    }
+}
+
+/// Global icon visual scale multiplier (80% – 115%) applied across both root
+/// desktop and opened folders while keeping Metal Display P3 4× supersampling.
+enum IconScalePreferences {
+    static let defaultsKey = "launchGlassIconScale"
+    static let defaultScale: Double = 1.0
+    static let minimumScale: Double = 0.80
+    static let maximumScale: Double = 1.15
+
+    static var scale: CGFloat {
+        let raw = UserDefaults.standard.object(forKey: defaultsKey) as? Double ?? defaultScale
+        return CGFloat(min(max(raw, minimumScale), maximumScale))
+    }
+}
+
 struct GridMetrics {
     static var columns: Int { current.columns }
     static var rows: Int { current.rows }
     static var pageCapacity: Int { columns * rows }
 
-    /// Compact, balanced LaunchOS-style folder grid (4 columns × 3 rows = 12 per page).
-    static let folderColumns = 4
-    static let folderRows = 3
-    static let folderPageCapacity = folderColumns * folderRows
+    /// Active folder grid metrics derived from the user's selected `FolderLayoutStyle`.
+    static var folderColumns: Int { FolderLayoutStyle.current.columns }
+    static var folderRows: Int { FolderLayoutStyle.current.rows }
+    static var folderPageCapacity: Int { FolderLayoutStyle.current.pageCapacity }
 
     private static var current: GridLayoutPreset { GridLayoutPreset.current }
 
@@ -172,7 +242,8 @@ struct GridMetrics {
         let preset = Self.current
         columnCount = preset.columns
         rowCount = preset.rows
-        let requestedIconSize = preset.layoutIconPointSize
+        let scaleFactor = preset.isInfiniteCanvas ? 1.0 : IconScalePreferences.scale
+        let requestedIconSize = preset.layoutIconPointSize * scaleFactor
         let vertical = Self.verticalPlacement(
             screenHeight: size.height, iconSize: requestedIconSize, minimumGridTop: minimumGridTop
         )
@@ -180,16 +251,20 @@ struct GridMetrics {
         let idealRow = availableHeight / CGFloat(rowCount)
         let extraLabelHeight = AppLabelSize.current.pointSize - AppLabelSize.defaultSize.pointSize
         let labelGap = min(26, vertical.minCellExtra * preset.spacingScale) + extraLabelHeight
-        iconSize = vertical.centerInChromeBand && !preset.isInfiniteCanvas
-            ? min(requestedIconSize, max(1, idealRow - labelGap))
-            : requestedIconSize
 
         // Horizontal: adaptive margin so Floating Liquid Glass windows (~920-1300pt)
         // stay spacious and balanced instead of cramping icons with full-screen insets.
         let hInset: CGFloat = size.width < 1380 ? min(56, max(28, size.width * 0.042)) : 80
         let availableWidth = max(size.width - hInset * 2, 1)
-        let minGap: CGFloat = 28
+        let minGap: CGFloat = 24
         let idealCell = availableWidth / CGFloat(columnCount)
+        let maxFitIconWidth = max(40, idealCell - minGap)
+        let maxFitIconHeight = max(40, idealRow - labelGap)
+        let fittedIcon = min(requestedIconSize, maxFitIconWidth)
+        iconSize = vertical.centerInChromeBand && !preset.isInfiniteCanvas
+            ? min(fittedIcon, maxFitIconHeight)
+            : fittedIcon
+
         let maxCellWidth = max(220, iconSize + minGap)
         let unscaledCellWidth = min(max(idealCell, iconSize + minGap), maxCellWidth)
         cellWidth = iconSize
@@ -249,50 +324,109 @@ struct GridMetrics {
         self.cardRect = cardRect
     }
 
-    /// Compact, jewel-like LaunchOS-style folder grid sized tightly to the
-    /// folder's visible rows (1–3 rows × 4 columns) and optically centered.
+    /// Apple Launchpad / LaunchOS-grade opened folder grid driven by the user's
+    /// chosen `FolderLayoutStyle` (Classic 5×3, Compact 4×3, or Spacious 6×4)
+    /// and global `IconScalePreferences`, with generous breathing room on all sides.
     static func folder(
         size: CGSize,
         minimumGridTop: CGFloat,
         itemCount: Int
     ) -> GridMetrics {
-        let cols = folderColumns
-        let rows = folderRows
+        let style = FolderLayoutStyle.current
+        let cols = style.columns
+        let rows = style.rows
         let safeCount = max(1, itemCount)
-        let visibleRows = max(1, min(rows, Int(ceil(Double(safeCount) / Double(cols)))))
+        let actualRows = max(1, min(rows, Int(ceil(Double(safeCount) / Double(cols)))))
+        // Preserve a graceful minimum card proportion (2 rows for Classic/Spacious,
+        // or generous single-row height for Compact) so folders with few apps never
+        // flatten into a cramped narrow strip.
+        let layoutRows: Int
+        switch style {
+        case .classic, .spacious:
+            layoutRows = max(2, actualRows)
+        case .compact:
+            layoutRows = actualRows
+        }
 
-        let maxCardWidth = min(max(360, size.width - 72), 660)
-        let padX: CGFloat = max(24, min(36, floor(maxCardWidth * 0.055)))
-        let usableWidth = max(240, maxCardWidth - padX * 2)
+        let widthFraction: CGFloat
+        let minWidth: CGFloat
+        let maxWidth: CGFloat
+        let padX: CGFloat
+        let padTop: CGFloat
+        let padBottom: CGFloat
+        let verticalBreathing: CGFloat
+        switch style {
+        case .classic:
+            widthFraction = 0.66
+            minWidth = 720
+            maxWidth = 1040
+            padX = 48
+            padTop = 44
+            padBottom = 38
+            verticalBreathing = 74
+        case .compact:
+            widthFraction = 0.54
+            minWidth = 620
+            maxWidth = 780
+            padX = 40
+            padTop = 38
+            padBottom = 34
+            verticalBreathing = 68
+        case .spacious:
+            widthFraction = 0.78
+            minWidth = 840
+            maxWidth = 1200
+            padX = 46
+            padTop = 40
+            padBottom = 36
+            verticalBreathing = 66
+        }
+
+        let targetCardWidth = min(
+            max(minWidth, size.width * widthFraction),
+            max(360, min(size.width - 72, maxWidth))
+        )
+        let effectivePadX = min(padX, max(24, floor(targetCardWidth * 0.06)))
+        let usableWidth = max(260, targetCardWidth - effectivePadX * 2)
         let cellW = floor(usableWidth / CGFloat(cols))
 
-        let presetIcon = current.layoutIconPointSize
-        let baseIcon = min(presetIcon, max(58, min(92, cellW - 44)))
+        // Match ~88% of the desktop icon size scaled by the user's Icon Scale slider,
+        // while respecting the golden 50%–58% optical fill ratio inside each cell.
+        let scaleFactor = IconScalePreferences.scale
+        let desiredIcon = current.layoutIconPointSize * 0.88 * scaleFactor
+        let opticalMaxIcon = min(124, max(54, cellW * 0.58))
+        let baseIcon = min(desiredIcon, opticalMaxIcon)
         let extraLabel = max(0, AppLabelSize.current.pointSize - AppLabelSize.defaultSize.pointSize)
 
-        let padTop: CGFloat = 28
-        let padBottom: CGFloat = 24
-        let headerClearance = max(92, minimumGridTop + 14)
-        let maxCardHeight = max(200, size.height - headerClearance - 76)
+        let headerClearance = max(100, minimumGridTop + 20)
+        let bottomClearance: CGFloat = 68
+        let maxCardHeight = max(260, size.height - headerClearance - bottomClearance)
 
-        let preferredCellH = baseIcon + 52 + extraLabel
-        let maxCellH = floor((maxCardHeight - padTop - padBottom) / CGFloat(visibleRows))
-        let cellH = max(baseIcon + 28, min(preferredCellH, maxCellH))
-        let iconSz = min(baseIcon, max(52, cellH - 36 - extraLabel))
+        let preferredCellH = baseIcon + verticalBreathing + extraLabel
+        let maxCellH = floor((maxCardHeight - padTop - padBottom) / CGFloat(layoutRows))
+        let cellH = max(baseIcon + 44, min(preferredCellH, maxCellH))
+        let iconSz = min(baseIcon, max(48, cellH - 46 - extraLabel))
 
         let gridW = cellW * CGFloat(cols)
-        let visibleGridH = cellH * CGFloat(visibleRows)
+        let visibleGridH = cellH * CGFloat(layoutRows)
         let fullGridH = cellH * CGFloat(rows)
 
-        let cardW = round(gridW + padX * 2)
-        let cardH = round(min(maxCardHeight, visibleGridH + padTop + padBottom))
+        let minCardHeight: CGFloat = (style == .compact && layoutRows == 1) ? 276 : 0
+        let cardW = round(gridW + effectivePadX * 2)
+        let cardH = round(min(maxCardHeight, max(minCardHeight, visibleGridH + padTop + padBottom)))
         let cardLeft = round((size.width - cardW) * 0.5)
-        // Slightly below geometric center so the floating folder title above the card feels optically centered.
         let idealCardTop = (size.height - cardH) * 0.5 + 22
-        let cardTop = round(min(max(headerClearance, idealCardTop), max(headerClearance, size.height - cardH - 56)))
+        let cardTop = round(
+            min(
+                max(headerClearance, idealCardTop),
+                max(headerClearance, size.height - cardH - bottomClearance)
+            )
+        )
 
-        let gridLeft = round(cardLeft + padX)
-        let gridTop = round(cardTop + padTop)
+        // If `cardH` was expanded by `minCardHeight` (e.g. 1 row in Compact), vertically center the row cleanly.
+        let extraVerticalSlack = max(0, cardH - (visibleGridH + padTop + padBottom))
+        let gridLeft = round(cardLeft + effectivePadX)
+        let gridTop = round(cardTop + padTop + extraVerticalSlack * 0.5)
         let cardRect = CGRect(x: cardLeft, y: cardTop, width: cardW, height: cardH)
 
         return GridMetrics(

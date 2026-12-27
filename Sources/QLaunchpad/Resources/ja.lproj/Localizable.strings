@@ -307,3 +307,14 @@
 "settings.section.triggers" = "呼び出しとトリガー";
 "launchpad.searchEmpty.title" = "一致するアプリがありません";
 "launchpad.searchEmpty.hint" = "別のキーワードを試すか、Esc で検索をクリア";
+
+"settings.folderStyle" = "フォルダカードスタイル";
+"folderStyle.classic.title" = "クラシック";
+"folderStyle.classic.detail" = "純正 Launchpad / LaunchOS 風のゆったり比率";
+"folderStyle.compact.title" = "コンパクト";
+"folderStyle.compact.detail" = "iPadOS 風のすっきりとした小ぶりカード";
+"folderStyle.spacious.title" = "ワイド大容量";
+"folderStyle.spacious.detail" = "1ページ 24 アプリ表示でページ送り軽減";
+"settings.iconScale" = "アイコンサイズ倍率";
+"settings.iconScale.reset" = "リセット";
+"settings.iconScale.detail" = "ホームとフォルダ内のアイコンサイズを微調整（Metal 高精細描画を維持）";
